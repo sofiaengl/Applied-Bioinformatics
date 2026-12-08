@@ -19,76 +19,76 @@ meta_all$Treat_tot    <- trimws(meta_all$Treat_tot)
 meta_all$Treat1       <- trimws(meta_all$Treat1)
 meta_all$Treat2       <- trimws(meta_all$Treat2)
 
-# remove samples without a known early treatment (BRAIN)
-meta_all <- meta_all[!is.na(meta_all$Treat1) & meta_all$Treat1 != "", ]
-
 
 # 1. Variables and groups
 # ==============================================================================
-# Reversal_lib = time point: Normal = during environment 1, Reversal = during environment 2
-meta_all$Reversal_lib <- factor(meta_all$Reversal_lib, levels = c("Normal", "Reversal"))
 
-# Treat1 = environment1 , Treat2 = environment
+# Treat1 = early life , Treat2 = late life
 meta_all$Treat1 <- factor(meta_all$Treat1, levels = c("B", "E"))
 meta_all$Treat2 <- factor(ifelse(meta_all$Reversal_lib == "Reversal", meta_all$Treat2, NA),
                           levels = c("B", "E"))
 
-# Group = what the sample had experienced when it was taken (only used by the filter)
-meta_all$Group <- ifelse(meta_all$Reversal_lib == "Normal",
+# TreatmentGroup = what the sample had experienced when it was taken (!!!only used by the filter!!!)
+meta_all$TreatmentGroup  <- ifelse(meta_all$Reversal_lib == "Normal",
                          paste0(meta_all$Treat1, "_fore"),
                          paste0(meta_all$Treat1, meta_all$Treat2, "_efter"))
 
-# Makes categories from the variables used in model
+# Makes factors from the variables used in model
 meta_all$batch  <- factor(meta_all$batch)
 meta_all$Animal <- factor(meta_all$Animal)
 meta_all$Sow    <- factor(meta_all$Sow)
 meta_all$Sex    <- factor(meta_all$Sex)
 
+# Gives all rows names based on NumberR 
 rownames(meta_all) <- meta_all$NumberR
 
 # Which samples belong to which time point
-isN <- meta_all$Reversal_lib == "Normal"
-isR <- meta_all$Reversal_lib == "Reversal"
-cat("Normal:", sum(isN), "| Reversal:", sum(isR), "| total:", nrow(meta_all), "\n")  # should be 76 | 49 | 125
-
-print(table(meta_all$Group))                                        # samples per group
-print(table(batch = meta_all$batch, lib = meta_all$Reversal_lib))   # batch vs time point
-print(table(batch = meta_all$batch, group = meta_all$Group))        # batch vs group
-cat("Pigs with both a Normal and a Reversal sample:", sum(table(meta_all$Animal) > 1), "\n")
+fromNormal <- meta_all$Reversal_lib == "Normal"
+fromReversal <- meta_all$Reversal_lib == "Reversal"
+cat("Normal:", sum(fromNormal), "| Reversal:", sum(fromReversal), "| total:", nrow(meta_all), "\n")
 
 
-# 2. Filtering and normalising (ONCE, shared by all models)
+# Distribution of samples
+print(table(meta_all$TreatmentGroup ))                                                  # samples per TreatmentGroup 
+print(table(batch = meta_all$batch, lib = meta_all$Reversal_lib))                       # batch vs time point
+print(table(batch = meta_all$batch, TreatmentGroup  = meta_all$TreatmentGroup ))        # batch vs treatment TreatmentGroup 
+
+
+# 2. Filtering and normalising (once, shared by all models)
 # ==============================================================================
+
+# Converts main.count.table to a matrix for DGEList
 counts <- as.matrix(main.count.table[, meta_all$NumberR])
 rownames(counts) <- main.count.table$Geneid
 stopifnot(identical(rownames(meta_all), colnames(counts)))  # stop if names/order differ
 
+# DGEList = edgeR object
 dge <- DGEList(counts)
 cat("Peaks before filtering:", nrow(dge), "\n")
 
-# Filter each time point separately and keep peaks that pass in BOTH
-# -> all models test the same peaks, and every peak is measured well at both time points
-keep_N <- filterByExpr(dge[, isN], group = factor(meta_all$Group[isN]),
+# Two seperate filters ==> Filter each time point separately and keep peaks that pass both filters
+
+keep_N <- filterByExpr(dge[, fromNormal], group  = factor(meta_all$TreatmentGroup[fromNormal]),
                        min.count = 1, min.prop = 0.5)
-keep_R <- filterByExpr(dge[, isR], group = factor(meta_all$Group[isR]),
+keep_R <- filterByExpr(dge[, fromReversal], group = factor(meta_all$TreatmentGroup[fromReversal]),
                        min.count = 1, min.prop = 0.5)
 keep <- keep_N & keep_R
 cat("Pass Normal:", sum(keep_N), "| pass Reversal:", sum(keep_R),
     "| pass both (kept):", sum(keep), "\n")
 
-# Normalise ONCE on all samples (README 3.2), then split by columns
+# README 3.2: Normalise ONCE on all samples, then split by columns
 dge <- calcNormFactors(dge[keep, , keep.lib.sizes = FALSE])
 
-# Test: set e.g. test_n <- 2000 to try quickly, NA = all peaks
-test_n <- NA
-if (!is.na(test_n)) dge <- dge[1:min(test_n, nrow(dge)), ]
+dge_N  <- dge[, fromNormal]
+dge_R  <- dge[, fromReversal]
 
-# Split into the subsets used by model 1 and model 2 (norm.factors are kept)
-meta_N <- droplevels(meta_all[isN, ])
-meta_R <- droplevels(meta_all[isR, ])
-dge_N  <- dge[, isN]
-dge_R  <- dge[, isR]
 
+# Subset metadata to match dge_N / dge_R, and drop unused factor levels
+meta_N <- droplevels(meta_all[fromNormal, ])
+meta_R <- droplevels(meta_all[fromReversal, ])
+
+
+# Set up parallel computing 
 param <- SnowParam(4, "SOCK", progressbar = TRUE)
 
 
@@ -102,13 +102,23 @@ run_dream <- function(dge, meta, form, contrasts, model_name) {
   fit  <- variancePartition::eBayes(fit)
   
   res <- list()
-  for (k in colnames(L)) {
+  for (k in colnames(L)) {                    
     r <- variancePartition::topTable(fit, coef = k, number = Inf)
     r$Peak     <- rownames(r)
     r$Kontrast <- k
     r$Modell   <- model_name
     res[[k]] <- r
   }
+  
+  # Treat2E is a single coefficient (already E - B)
+  if ("Treat2E" %in% colnames(coef(fit))) {
+    r <- variancePartition::topTable(fit, coef = "Treat2E", number = Inf)
+    r$Peak     <- rownames(r)
+    r$Kontrast <- "m2_Treat2"
+    r$Modell   <- model_name
+    res[["m2_Treat2"]] <- r
+  }
+  
   res
 }
 
@@ -129,24 +139,15 @@ res_1  <- run_dream(dge_N, meta_N, form_1,
 #   m2_Treat2: has the late environment created a new effect? (newly induced)
 #   With ~ 0 only the first factor gets one column per level, so Treat2 only has
 #   "Treat2E", which already is E - B
-e
+form_2 <- ~ 0 + Treat1 + Treat2 + batch + Sex + (1 | Sow)
 res_2  <- run_dream(dge_R, meta_R, form_2,
-                    c(m2_Treat1 = "Treat1E - Treat1B",
-                      m2_Treat2 = "Treat2E"),
+                    c(m2_Treat1 = "Treat1E - Treat1B"),
                     "2")
-
-# Model 3: time (all samples, 125)
-#   (1 | Animal) because 27 pigs have one sample at each time point
-#   Batch 2 only has one time point -> it does not contribute to the time contrast
-form_3 <- ~ 0 + Reversal_lib + batch + Sex + (1 | Animal) + (1 | Sow)
-res_3  <- run_dream(dge, meta_all, form_3,
-                    c(m3_Time = "Reversal_libReversal - Reversal_libNormal"),
-                    "3")
 
 
 # 5. Summary for all contrasts
 # ==============================================================================
-resultat <- c(res_1, res_2, res_3)
+resultat <- c(res_1, res_2)
 n_peaks  <- nrow(resultat[[1]])
 
 cat(sprintf("\nTested peaks: %d | expected by chance: p<0.05 = %.0f, p<0.005 = %.0f, p<0.0005 = %.1f\n\n",
@@ -172,12 +173,10 @@ peaks <- rownames(resultat$m1_Treat1)
 r1  <- resultat$m1_Treat1[peaks, ]
 rT1 <- resultat$m2_Treat1[peaks, ]
 rT2 <- resultat$m2_Treat2[peaks, ]
-r3  <- resultat$m3_Time[peaks, ]
 
 h1  <- r1$P.Value  < 0.05     # early env, before
 hT1 <- rT1$P.Value < 0.05     # early env, after
 hT2 <- rT2$P.Value < 0.05     # late env, after
-h3  <- r3$P.Value  < 0.05     # time
 same_dir <- sign(r1$logFC) == sign(rT1$logFC)
 
 venn_counts <- c(
@@ -185,23 +184,20 @@ venn_counts <- c(
   B_delayed       = sum(!h1 &  hT1 & !hT2),
   C_newly_induced = sum(!h1 & !hT1 &  hT2),
   D_M1_and_T1     = sum( h1 &  hT1 & !hT2),
-  D_persistent    = sum( h1 &  hT1 & !hT2 &  same_dir),   # part of D, same direction
+  D_persistent    = sum( h1 &  hT1 & !hT2 &  same_dir),  
   E_M1_and_T2     = sum( h1 & !hT1 &  hT2),
-  F_T1_and_T2     = sum(!h1 &  hT1 &  hT2),
-  G_all_three     = sum( h1 &  hT1 &  hT2),
-  Time_M3         = sum(h3))
+  F_T1_and_T2     = sum(!h1 &  hT1 &  hT2))
+  
 print(venn_counts)
 cat(sprintf("Expected persistent (same direction) by chance ≈ %.1f\n", n_peaks * 0.05 * 0.05 / 2))
 
-print(fisher.test(table(h1, hT1)))                          # M1 / M2-T1 overlap vs chance
-print(cor.test(r1$logFC, rT1$logFC, method = "spearman"))   # does the early pattern carry over?
-
+print(fisher.test(table(h1, hT1)))                         
+print(cor.test(r1$logFC, rT1$logFC, method = "spearman"))   
 klass <- data.frame(Peak = peaks,
                     m1_logFC = r1$logFC,  m1_p = r1$P.Value,
                     m2T1_logFC = rT1$logFC, m2T1_p = rT1$P.Value,
                     m2T2_logFC = rT2$logFC, m2T2_p = rT2$P.Value,
-                    m3_logFC = r3$logFC,  m3_p = r3$P.Value,
-                    M1 = h1, M2_T1 = hT1, M2_T2 = hT2, M3 = h3,
+                    M1 = h1, M2_T1 = hT1, M2_T2 = hT2,
                     same_direction_M1_T1 = same_dir)
 
 # Venn diagram: which peaks are significant (p < 0.05) in which contrast
@@ -210,7 +206,7 @@ venn_mat <- cbind(m1_Treat1 = h1,
                   m2_Treat2 = hT2) * 1          # TRUE/FALSE -> 1/0
 
 vc <- limma::vennCounts(venn_mat)
-print(vc)                                       # the counts as a table
+print(vc)                                       
 
 limma::vennDiagram(vc,
                    circle.col = c("steelblue", "purple", "darkgreen"),
@@ -226,7 +222,7 @@ write.csv2(summary_tab,                       "dream_venn_summary.csv",         
 write.csv2(klass,                             "dream_venn_classes.csv",         row.names = FALSE)
 
 # One CSV per model (model 2 contains both of its contrasts)
-per_model <- list(model1 = res_1, model2 = res_2, model3 = res_3)
+per_model <- list(model1 = res_1, model2 = res_2)
 
 for (m in names(per_model)) {
   tab <- do.call(rbind, per_model[[m]])        # combine the contrasts of this model
@@ -244,15 +240,11 @@ for (k in names(resultat)) {
 }
 par(mfrow = c(1, 1))
 
-# Early-environment logFC before vs after the switch
-plot(r1$logFC, rT1$logFC, pch = 16, col = rgb(0, 0, 0, 0.2),
-     xlab = "logFC Treat1 before (m1)", ylab = "logFC Treat1 after (m2_Treat1)")
-abline(h = 0, v = 0, lty = 2)
 
 
 
 
-# 9. Sensitivity analysis: only batches where the compared groups both exist (README 2.1)
+# 9.README 2.1 Sensitivity analysis: only batches where the compared groups both exist 
 # ==============================================================================
 # Crossed batches, taken from the batch x group table:
 #   Model 1, Treat1 : batch 1, 3, 7
@@ -302,5 +294,3 @@ for (k in names(sens)) {
   abline(0, 1, col = "red"); abline(h = 0, v = 0, lty = 2)
 }
 par(mfrow = c(1, 1))
-
-
