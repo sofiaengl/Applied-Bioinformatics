@@ -105,7 +105,7 @@ run_dream <- function(dge, meta, form, contrasts, model_name) {
   for (k in colnames(L)) {                    
     r <- variancePartition::topTable(fit, coef = k, number = Inf)
     r$Peak     <- rownames(r)
-    r$Kontrast <- k
+    r$Contrast <- k
     r$Modell   <- model_name
     res[[k]] <- r
   }
@@ -114,7 +114,7 @@ run_dream <- function(dge, meta, form, contrasts, model_name) {
   if ("Treat2E" %in% colnames(coef(fit))) {
     r <- variancePartition::topTable(fit, coef = "Treat2E", number = Inf)
     r$Peak     <- rownames(r)
-    r$Kontrast <- "m2_Treat2"
+    r$Contrast <- "m2_Treat2"
     r$Modell   <- model_name
     res[["m2_Treat2"]] <- r
   }
@@ -155,7 +155,7 @@ cat(sprintf("\nTested peaks: %d | expected by chance: p<0.05 = %.0f, p<0.005 = %
 
 summary_tab <- do.call(rbind, lapply(names(resultat), function(k) {
   r <- resultat[[k]]
-  data.frame(Kontrast       = k,
+  data.frame(Contrast       = k,
              p_0.05         = sum(r$P.Value < 0.05),
              p_0.005        = sum(r$P.Value < 0.005),
              p_0.0005       = sum(r$P.Value < 0.0005),
@@ -180,20 +180,21 @@ hT2 <- rT2$P.Value < 0.05     # late env, after
 same_dir <- sign(r1$logFC) == sign(rT1$logFC)
 
 venn_counts <- c(
-  A_lost          = sum( h1 & !hT1 & !hT2),
-  B_delayed       = sum(!h1 &  hT1 & !hT2),
-  C_newly_induced = sum(!h1 & !hT1 &  hT2),
+  A_Lost          = sum( h1 & !hT1 & !hT2),
+  B_Delayed       = sum(!h1 &  hT1 & !hT2),
+  C_Newly_Induced = sum(!h1 & !hT1 &  hT2),
   D_M1_and_T1     = sum( h1 &  hT1 & !hT2),
-  D_persistent    = sum( h1 &  hT1 & !hT2 &  same_dir),  
-  E_M1_and_T2     = sum( h1 & !hT1 &  hT2),
-  F_T1_and_T2     = sum(!h1 &  hT1 &  hT2))
+  D_Persistent    = sum( h1 &  hT1 & !hT2 &  same_dir),  
+  E_Reprogrammed     = sum( h1 & !hT1 &  hT2),
+  F_Emerging     = sum(!h1 &  hT1 &  hT2),
+  G_Impossible     = sum( h1 &  hT1 &  hT2))
   
 print(venn_counts)
 cat(sprintf("Expected persistent (same direction) by chance ≈ %.1f\n", n_peaks * 0.05 * 0.05 / 2))
 
 print(fisher.test(table(h1, hT1)))                         
 print(cor.test(r1$logFC, rT1$logFC, method = "spearman"))   
-klass <- data.frame(Peak = peaks,
+class <- data.frame(Peak = peaks,
                     m1_logFC = r1$logFC,  m1_p = r1$P.Value,
                     m2T1_logFC = rT1$logFC, m2T1_p = rT1$P.Value,
                     m2T2_logFC = rT2$logFC, m2T2_p = rT2$P.Value,
@@ -219,7 +220,19 @@ all_res <- do.call(rbind, resultat)
 write.csv2(all_res,                           "dream_venn.csv",      row.names = FALSE)
 write.csv2(all_res[all_res$P.Value < 0.05, ], "dream_venn_p005.csv", row.names = FALSE)
 write.csv2(summary_tab,                       "dream_venn_summary.csv",         row.names = FALSE)
-write.csv2(klass,                             "dream_venn_classes.csv",         row.names = FALSE)
+write.csv2(class,                             "dream_venn_classes.csv",         row.names = FALSE)
+
+
+
+
+# CSV per field in Venn diagram
+write.csv2(class[ h1 & !hT1 & !hT2, ],             "DREAM_A_Lost.csv",            row.names = FALSE)
+write.csv2(class[!h1 &  hT1 & !hT2, ],             "DREAM_B_Delayed.csv",         row.names = FALSE)
+write.csv2(class[!h1 & !hT1 &  hT2, ],             "DREAM_C_NewlyInduced.csv",    row.names = FALSE)
+write.csv2(class[ h1 &  hT1 & !hT2 & same_dir, ],  "DREAM_D_Persistent.csv",      row.names = FALSE)
+write.csv2(class[ h1 & !hT1 &  hT2, ],             "DREAM_E_Reprogrammed.csv",       row.names = FALSE)
+write.csv2(class[!h1 &  hT1 &  hT2, ],             "DREAM_F_Emergent.csv",       row.names = FALSE)
+write.csv2(class[ h1 &  hT1 &  hT2, ],             "DREAM_G_Impossible.csv",       row.names = FALSE)
 
 # One CSV per model (model 2 contains both of its contrasts)
 per_model <- list(model1 = res_1, model2 = res_2)
@@ -230,7 +243,7 @@ for (m in names(per_model)) {
   write.csv2(tab[tab$P.Value < 0.05, ], paste0("dream_venn_", m, "_p005.csv"), row.names = FALSE)
 }
 
-# 8. P-value histograms, one per contrast (4 in total)
+# 8. P-value histograms, one per contrast
 # ==============================================================================
 par(mfrow = c(2, 2), mar = c(4, 4, 2, 1))
 for (k in names(resultat)) {
@@ -250,7 +263,7 @@ par(mfrow = c(1, 1))
 #   Model 1, Treat1 : batch 1, 3, 7
 #   Model 2, Treat1 : batch 1, 3, 7
 #   Model 2, Treat2 : batch 2, 3, 5, 7
-#   Model 3, Time   : all except batch 2
+
 
 sub_dge <- function(meta) dge[, match(rownames(meta), colnames(dge))]  # same samples, same order
 
@@ -259,14 +272,12 @@ mR1 <- droplevels(meta_R[meta_R$batch %in% c("1", "3", "7"), ])
 mR2 <- droplevels(meta_R[meta_R$batch %in% c("2", "3", "5", "7"), ])
 mA  <- droplevels(meta_all[meta_all$batch != "2", ])
 cat("Samples in sensitivity runs  M1:", nrow(mN), "| M2-T1:", nrow(mR1),
-    "| M2-T2:", nrow(mR2), "| M3:", nrow(mA), "\n")
+    "| M2-T2:", nrow(mR2))
 
 sens <- c(
   run_dream(sub_dge(mN),  mN,  form_1, c(m1_Treat1 = "Treat1E - Treat1B"), "1 crossed"),
   run_dream(sub_dge(mR1), mR1, form_2, c(m2_Treat1 = "Treat1E - Treat1B"), "2 crossed Treat1"),
-  run_dream(sub_dge(mR2), mR2, form_2, c(m2_Treat2 = "Treat2E"),           "2 crossed Treat2"),
-  run_dream(sub_dge(mA),  mA,  form_3,
-            c(m3_Time = "Reversal_libReversal - Reversal_libNormal"),      "3 crossed"))
+  run_dream(sub_dge(mR2), mR2, form_2, c(m2_Treat2 = "Treat2E"),           "2 crossed Treat2"))
 
 # Compare main analysis vs sensitivity analysis, contrast by contrast
 compare_tab <- do.call(rbind, lapply(names(sens), function(k) {
@@ -274,7 +285,7 @@ compare_tab <- do.call(rbind, lapply(names(sens), function(k) {
   s    <- sens[[k]][rownames(main), ]                 # same peak order
   hit_main <- main$P.Value < 0.05
   hit_sens <- s$P.Value    < 0.05
-  data.frame(Kontrast        = k,
+  data.frame(Contrast        = k,
              expected_chance = round(nrow(main) * 0.05),
              p005_main       = sum(hit_main),
              p005_sens       = sum(hit_sens),
