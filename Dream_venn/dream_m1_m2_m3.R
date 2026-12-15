@@ -192,7 +192,6 @@ venn_counts <- c(
 print(venn_counts)
 cat(sprintf("Expected persistent (same direction) by chance ≈ %.1f\n", n_peaks * 0.05 * 0.05 / 2))
 
-print(fisher.test(table(h1, hT1)))                         
 class <- data.frame(Peak = peaks,
                     m1_logFC = r1$logFC,  m1_p = r1$P.Value,
                     m2T1_logFC = rT1$logFC, m2T1_p = rT1$P.Value,
