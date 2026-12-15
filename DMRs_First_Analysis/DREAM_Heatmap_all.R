@@ -26,10 +26,10 @@ dataset_names <- c(
   "DREAM_A_Lost",
   "DREAM_B_Delayed",
   "DREAM_C_NewlyInduced",
-  "DREAM_D_Persistent",
-  "DREAM_E_Reprogrammed",
-  "DREAM_F_Emergent",
-  "DREAM_G_Impossible")
+  "DREAM_D_Shared_early_life",
+  "DREAM_E_Environment_responsive",
+  "DREAM_F_Emergent_combination",
+  "DREAM_G_All_three")
 
 # Desired order for sampling time points and environment combinations
 miljo_levels <- c("B_before", "E_before", "BB", "BE", "EB", "EE")
