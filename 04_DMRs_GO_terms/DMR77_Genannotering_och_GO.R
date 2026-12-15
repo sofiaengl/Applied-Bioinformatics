@@ -117,8 +117,9 @@ cat("Gener hämtade från Ensembl:", nrow(gene_info), "\n")
 nearest_annotated <- merge(
   nearest,
   gene_info,
-  by = "ensembl_gene_id",
-  all.x = FALSE
+  by.x = "gene_id",
+  by.y = "ensembl_gene_id",
+  all.x = TRUE
 )
 
 # Spara
