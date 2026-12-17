@@ -148,7 +148,7 @@ make_dmr_heatmap <- function(dataset_name, cluster_cols = FALSE) {
     simple_anno_size = unit(if (is_all_panel) 3 else 4, "mm"),
     show_legend = !is_all_panel)
   
-  # Color scale (blue = lower, white = 0, red = higher relative to row mean)
+  # Color scale (white = 0, red = higher relative to row mean)
   max_abs <- max(abs(dmr_plot_mat), na.rm = TRUE)
   if (!is.finite(max_abs) || max_abs == 0) {max_abs <- 1}
   
