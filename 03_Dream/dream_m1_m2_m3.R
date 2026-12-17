@@ -183,11 +183,11 @@ venn_counts <- c(
   A_Lost          = sum( h1 & !hT1 & !hT2),
   B_Delayed       = sum(!h1 &  hT1 & !hT2),
   C_Newly_Induced = sum(!h1 & !hT1 &  hT2),
-  D_M1_and_T1     = sum( h1 &  hT1 & !hT2),
+  D_Shared_early_life     = sum( h1 &  hT1 & !hT2),
   D_Persistent    = sum( h1 &  hT1 & !hT2 &  same_dir),  
-  E_Reprogrammed     = sum( h1 & !hT1 &  hT2),
-  F_Emerging     = sum(!h1 &  hT1 &  hT2),
-  G_Impossible     = sum( h1 &  hT1 &  hT2))
+  E_Environment_responsive     = sum( h1 & !hT1 &  hT2),
+  F_Emergent_combination     = sum(!h1 &  hT1 &  hT2),
+  G_All_three     = sum( h1 &  hT1 &  hT2))
   
 print(venn_counts)
 cat(sprintf("Expected persistent (same direction) by chance ≈ %.1f\n", n_peaks * 0.05 * 0.05 / 2))
@@ -227,10 +227,10 @@ write.csv2(class,                             "dream_venn_classes.csv",         
 write.csv2(class[ h1 & !hT1 & !hT2, ],             "DREAM_A_Lost.csv",            row.names = FALSE)
 write.csv2(class[!h1 &  hT1 & !hT2, ],             "DREAM_B_Delayed.csv",         row.names = FALSE)
 write.csv2(class[!h1 & !hT1 &  hT2, ],             "DREAM_C_NewlyInduced.csv",    row.names = FALSE)
-write.csv2(class[ h1 &  hT1 & !hT2 & same_dir, ],  "DREAM_D_Persistent.csv",      row.names = FALSE)
-write.csv2(class[ h1 & !hT1 &  hT2, ],             "DREAM_E_Reprogrammed.csv",       row.names = FALSE)
-write.csv2(class[!h1 &  hT1 &  hT2, ],             "DREAM_F_Emergent.csv",       row.names = FALSE)
-write.csv2(class[ h1 &  hT1 &  hT2, ],             "DREAM_G_Impossible.csv",       row.names = FALSE)
+write.csv2(class[ h1 &  hT1 & !hT2 & same_dir, ],  "DREAM_D_Shared_early_life.csv",      row.names = FALSE)
+write.csv2(class[ h1 & !hT1 &  hT2, ],             "DREAM_E_Environment_responsive.csv",       row.names = FALSE)
+write.csv2(class[!h1 &  hT1 &  hT2, ],             "DREAM_F_Emergent_combination.csv",       row.names = FALSE)
+write.csv2(class[ h1 &  hT1 &  hT2, ],             "DREAM_G_All_three.csv",       row.names = FALSE)
 
 # One CSV per model (model 2 contains both of its contrasts)
 per_model <- list(model1 = res_1, model2 = res_2)
