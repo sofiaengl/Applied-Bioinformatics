@@ -157,24 +157,3 @@ legend(
   fill = if (has_na_treat) c(treat_pal, "black") else treat_pal,
   title = "Treat_tot"
 )
-
-# Dendrogram colored by batch
-dend_batch <- as.dendrogram(hclust_res)
-batch_fac <- as.factor(meta_matched$batch[match(labels(dend_batch), meta_matched$NumberR)])
-batch_pal <- darken_green_palette(rainbow(nlevels(batch_fac)), dark_green = "forestgreen")
-batch_cols <- batch_pal[as.numeric(batch_fac)]
-has_na_batch <- any(is.na(batch_cols))
-batch_cols[is.na(batch_cols)] <- "black"
-labels_colors(dend_batch) <- batch_cols
-
-plot(
-  dend_batch,
-  main = "Hierarchical Clustering Colored by Batch",
-  ylab = "Height"
-)
-legend(
-  "topright",
-  legend = if (has_na_batch) c(levels(batch_fac), "Missing") else levels(batch_fac),
-  fill = if (has_na_batch) c(batch_pal, "black") else batch_pal,
-  title = "Batch"
-)
