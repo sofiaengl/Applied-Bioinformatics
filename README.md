@@ -29,12 +29,7 @@ The repository is organised chronologically following the workflow of the analys
   Gene Ontology (GO) enrichment and functional interpretation of the annotated DMR-associated genes.
 
 ## Usage Notes
-* All analyses were performed in R.
+* All analyses were performed in R using R studios environment (R version 4.5.0 (2025-04-11))
 * Raw and large intermediate data files (such as `.rda`/`.rds` count tables) are excluded from version control via `.gitignore` (or stored locally) to keep the repository lightweight.
 * If running scripts directly, make sure to update local file paths where applicable.
 
-## Authors & Acknowledgements
-
-* **Project group:** Applied Bioinformatics course, Uppsala University  
-* **Supervisor:** Lisa Klasson  
-* **Client:** Fabio Pertille
