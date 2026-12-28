@@ -135,7 +135,7 @@ res_1  <- run_dream(dge_N, meta_N, form_1,
                     "1")
 
 # Model 2: AFTER the switch (Reversal samples, 49)
-#   m2_Treat1: is the early-environment effect still there?  (persistent)
+#   m2_Treat1: is the early-environment effect still there?  (losttent)
 #   m2_Treat2: has the late environment created a new effect? (newly induced)
 #   With ~ 0 only the first factor gets one column per level, so Treat2 only has
 #   "Treat2E", which already is E - B
