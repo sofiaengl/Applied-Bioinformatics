@@ -8,7 +8,7 @@ We analysed DNA methylation data from 98 pigs raised in either barren or enriche
 
 ## Repository Structure
 
-The repository is organized chronologically following the workflow of the analysis:
+The repository is organised chronologically following the workflow of the analysis. Some folders contain a subfolder named experiments, containing exploratory analyses, however, the main script is always located two level below root (under the first folder). 
 
 * **`01_PCA_Hierarchical clustering/`**  
   Exploratory data analysis including Principal Component Analysis (PCA) and hierarchical clustering to visualize sample structure and check for batch or group effects.
