@@ -3,6 +3,7 @@ rm(list = ls())
 library("variancePartition")
 library("edgeR")
 library("BiocParallel")
+library("ggplot2")
 
 
 # 0. Load raw count matrix and meta file
@@ -199,17 +200,73 @@ class <- data.frame(Peak = peaks,
                     M1 = h1, M2_T1 = hT1, M2_T2 = hT2,
                     same_direction_M1_T1 = same_dir)
 
-# Venn diagram: which peaks are significant (p < 0.05) in which contrast
-venn_mat <- cbind(m1_Treat1 = h1,
-                  m2_Treat1 = hT1,
-                  m2_Treat2 = hT2) * 1          # TRUE/FALSE -> 1/0
+# Venn diagram (ggplot2): which peaks are significant (p < 0.05) in which contrast
+# ------------------------------------------------------------------------------
+# Field definitions (same as venn_counts above)
+masks <- list(
+  A =  h1 & !hT1 & !hT2,   # only m1_Treat1
+  B = !h1 &  hT1 & !hT2,   # only m2_Treat1
+  C = !h1 & !hT1 &  hT2,   # only m2_Treat2
+  D =  h1 &  hT1 & !hT2,   # m1_Treat1 + m2_Treat1
+  E =  h1 & !hT1 &  hT2,   # m1_Treat1 + m2_Treat2
+  F = !h1 &  hT1 &  hT2,   # m2_Treat1 + m2_Treat2
+  G =  h1 &  hT1 &  hT2)   # all three
+field_names <- c(A = "Lost", B = "Delayed", C = "Newly induced",
+                 D = "Shared early life", E = "Environment responsive",
+                 F = "Emergent combination", G = "All three")
+n_field <- sapply(masks, sum)
+n_none  <- sum(!h1 & !hT1 & !hT2)
 
-vc <- limma::vennCounts(venn_mat)
-print(vc)                                       
+# Text positions inside each field (circles have radius 1)
+regions <- data.frame(id = names(masks), n = n_field,
+                      x = c(-1.10,  1.10,  0.00,  0.00, -0.75,  0.75, 0.00),
+                      y = c( 0.75,  0.75, -1.25,  0.85, -0.40, -0.40, 0.00))
 
-limma::vennDiagram(vc,
-                   circle.col = c("steelblue", "purple", "darkgreen"),
-                   main = "Peaks with p < 0.05")
+make_circle <- function(x0, y0, group, r = 1, n = 300) {
+  t <- seq(0, 2 * pi, length.out = n)
+  data.frame(x = x0 + r * cos(t), y = y0 + r * sin(t), group = group)
+}
+contrasts_venn <- c("m1", "m2_Treat1", "m2_Treat2")
+circles <- rbind(make_circle(-0.6,  0.35, contrasts_venn[1]),
+                 make_circle( 0.6,  0.35, contrasts_venn[2]),
+                 make_circle( 0.0, -0.60, contrasts_venn[3]))
+circles$group <- factor(circles$group, levels = contrasts_venn)
+venn_colours  <- setNames(c("steelblue", "purple", "darkgreen"), contrasts_venn)
+
+circle_labels <- data.frame(
+  x = c(-1.35, 1.35, 0), y = c(1.55, 1.55, -1.85),
+  label = c("m1\n(early env, before)",
+            "m2_treat1\n(early env, after)",
+            "m2_treat2\n(late env, after)"),
+  group = factor(contrasts_venn, levels = contrasts_venn))
+
+legend_text <- paste(
+  paste(sprintf("%s = %s", names(field_names)[1:4], field_names[1:4]), collapse = "   "),
+  paste(sprintf("%s = %s", names(field_names)[5:7], field_names[5:7]), collapse = "   "),
+  sep = "\n")
+
+p_venn <- ggplot() +
+  geom_polygon(data = circles, aes(x, y, group = group, fill = group, colour = group),
+               alpha = 0.15, linewidth = 1) +
+  geom_text(data = regions, aes(x, y + 0.09, label = id), fontface = "bold", size = 5.5) +
+  geom_text(data = regions, aes(x, y - 0.09, label = n), size = 4, vjust = 1) +
+  geom_text(data = circle_labels, aes(x, y, label = label, colour = group),
+            fontface = "bold", size = 4, lineheight = 0.9) +
+  annotate("text", x = 1.6, y = -1.85, label = sprintf("None: %d", n_none),
+           size = 3.8, colour = "grey40") +
+  scale_fill_manual(values = venn_colours) +
+  scale_colour_manual(values = venn_colours) +
+  coord_equal(clip = "off") +
+  labs(title = sprintf("Peaks with p < 0.05 (total %d peaks)", n_peaks),
+       caption = legend_text) +
+  theme_void(base_size = 12) +
+  theme(legend.position = "none",
+        plot.title   = element_text(hjust = 0.5, face = "bold"),
+        plot.caption = element_text(hjust = 0.5, size = 9, colour = "grey30"),
+        plot.margin  = margin(15, 15, 15, 15))
+
+print(p_venn)
+ggsave("dream_venn_diagram.png", p_venn, width = 7, height = 7.5, dpi = 300)
 
 
 # 7. Save
@@ -227,7 +284,7 @@ write.csv2(class,                             "dream_venn_classes.csv",         
 write.csv2(class[ h1 & !hT1 & !hT2, ],             "DREAM_A_Lost.csv",            row.names = FALSE)
 write.csv2(class[!h1 &  hT1 & !hT2, ],             "DREAM_B_Delayed.csv",         row.names = FALSE)
 write.csv2(class[!h1 & !hT1 &  hT2, ],             "DREAM_C_NewlyInduced.csv",    row.names = FALSE)
-write.csv2(class[ h1 &  hT1 & !hT2 & same_dir, ],  "DREAM_D_Shared_early_life.csv",      row.names = FALSE)
+write.csv2(class[ h1 &  hT1 & !hT2, ],  "DREAM_D_Shared_early_life.csv",      row.names = FALSE)
 write.csv2(class[ h1 & !hT1 &  hT2, ],             "DREAM_E_Environment_responsive.csv",       row.names = FALSE)
 write.csv2(class[!h1 &  hT1 &  hT2, ],             "DREAM_F_Emergent_combination.csv",       row.names = FALSE)
 write.csv2(class[ h1 &  hT1 &  hT2, ],             "DREAM_G_All_three.csv",       row.names = FALSE)
