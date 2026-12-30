@@ -277,7 +277,8 @@ write.csv2(all_res[all_res$P.Value < 0.05, ], "dream_venn_p005.csv", row.names =
 write.csv2(summary_tab,                       "dream_venn_summary.csv",         row.names = FALSE)
 write.csv2(class,                             "dream_venn_classes.csv",         row.names = FALSE)
 
-
+# rds with all peaks tested in dream - normalised
+saveRDS(dge, "dream_tested_peaks.rds")
 
 
 # CSV per field in Venn diagram
